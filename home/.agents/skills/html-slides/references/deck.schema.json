@@ -2,17 +2,24 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/gjensidige/skills/blob/main/skills/html-slides/references/deck.schema.json",
   "title": "Gjensidige deck",
-  "description": "Format-independent content model for a Gjensidige presentation. Renderers: tools/slides.mjs (HTML), powerpoint-gjensidige skill (.pptx).",
+  "description": "Format-independent content model with optional HTML rendering hints. Renderers: scripts/slides.mjs (HTML), powerpoint-gjensidige skill (.pptx).",
   "type": "object",
-  "required": ["name", "slides"],
+  "required": ["name", "theme", "slides"],
   "properties": {
     "name": { "type": "string", "pattern": "^[a-z0-9-]+$" },
     "title": { "type": "string" },
     "footerText": { "type": "string" },
     "lang": { "type": "string" },
     "embed": { "type": "boolean" },
+    "html": { "$ref": "#/$defs/presentation" },
+    "assets": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+      "additionalProperties": { "$ref": "#/$defs/mediaAsset" }
+    },
     "theme": {
       "type": "object",
+      "required": ["background"],
       "properties": {
         "background": { "$ref": "#/$defs/background" },
         "accent": { "$ref": "#/$defs/accent" },
@@ -31,17 +38,41 @@
     },
     "accent": {
       "description": "Secondary colour family used for accents and highlights.",
-      "enum": ["yellow", "blue", "green", "red", "purple", "sand"]
+      "enum": ["yellow", "green", "turquoise", "blue", "purple", "pink", "red", "orange", "white"]
     },
     "richText": {
       "type": "string",
       "description": "Plain text with **bold** and _italic_; ;; separates paragraphs."
     },
     "bulletList": {
-      "oneOf": [
-        { "type": "array", "items": { "$ref": "#/$defs/richText" } },
-        { "$ref": "#/$defs/richText" }
-      ]
+      "type": "array", "items": { "$ref": "#/$defs/richText" }
+    },
+    "presentation": {
+      "type": "object",
+      "properties": {
+        "composition": { "enum": ["default", "editorial", "statement", "spotlight", "cards", "process", "data"] },
+        "motion": { "enum": ["none", "reveal", "rise", "focus", "draw"] },
+        "transition": { "enum": ["cut", "fade", "push", "wipe"] },
+        "build": { "type": "boolean" }
+      }
+    },
+    "mediaAsset": {
+      "type": "object",
+      "required": ["file", "kind", "alt", "source", "rights"],
+      "properties": {
+        "file": { "type": "string", "pattern": "^media/" },
+        "kind": { "enum": ["image", "video"] },
+        "alt": { "type": "string", "minLength": 1 },
+        "source": { "type": "string", "minLength": 1 },
+        "rights": { "type": "string", "minLength": 1 },
+        "credit": { "type": "string" },
+        "themes": { "type": "array", "items": { "type": "string" } },
+        "cropAllowed": { "type": "boolean" },
+        "focal": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number", "minimum": 0, "maximum": 100 } },
+        "poster": { "type": "string", "pattern": "^media/" },
+        "expires": { "type": "string", "format": "date" }
+      },
+      "allOf": [{ "if": { "properties": { "kind": { "const": "video" } } }, "then": { "required": ["poster"] } }]
     },
     "slide": {
       "type": "object",
@@ -71,11 +102,27 @@
           "type": "string",
           "description": "Slug from assets/registry.json illustrations."
         },
+        "media": { "type": "string", "description": "Id in this deck's assets object; never an external URL." },
+        "html": { "$ref": "#/$defs/presentation" },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object", "required": ["title"],
+            "properties": { "title": { "type": "string" }, "body": { "type": "string" } }
+          }
+        },
+        "series": {
+          "type": "array",
+          "items": {
+            "type": "object", "required": ["label", "value"],
+            "properties": { "label": { "type": "string" }, "value": { "type": "number", "minimum": 0 } }
+          }
+        },
         "image-side": { "enum": ["left", "right"] },
         "background": { "$ref": "#/$defs/background" },
         "accent": { "$ref": "#/$defs/accent" },
         "logo": { "enum": ["auto", "blue", "yellow", "none"] },
-        "animatedLogo": { "type": "boolean" },
+        "animatedLogo": { "oneOf": [{ "type": "boolean" }, { "enum": ["kundeutbytte", "outro-short", "outro-long"] }] },
         "notes": { "type": "string" }
       }
     }

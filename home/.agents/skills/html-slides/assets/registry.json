@@ -96,7 +96,7 @@
       "family": "Gjensidige Label",
       "dir": "fonts/Gjensidige Label",
       "web": { "regular": "fonts/Gjensidige Label/GjensidigeLabel-Regular-22x255.woff2" },
-      "use": "Small functional text: eyebrows/kickers, footers, page numbers, chart labels, tags. Usually uppercase with letter-spacing."
+      "use": "Decorative eyebrows/kickers and short standalone tags only. Preserve casing and spacing: the glyphs contain framing rules. Use Gjensidige Type for footers, page numbers and chart labels."
     }
   },
   "illustrations": {
