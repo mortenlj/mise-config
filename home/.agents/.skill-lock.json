@@ -56,11 +56,11 @@
       "sourceType": "github",
       "sourceUrl": "https://github.com/mattpocock/skills.git",
       "skillPath": "skills/engineering/setup-matt-pocock-skills/SKILL.md",
-      "skillFolderHash": "131dbe69c098a7de16ab3f765d293db1fcc1324a",
+      "skillFolderHash": "7379433cdc4d65a022cf6747153be29e38a54fbf",
       "pluginName": "mattpocock-skills",
       "installedAt": "2026-11-12T12:11:07.336Z",
-      "updatedAt": "2026-12-05T20:25:00.109Z",
-      "commit": "f72828b1963140a33111a18bb3c4c64ebac305bc"
+      "updatedAt": "2026-12-07T16:39:40.712Z",
+      "commit": "b2fb44151ea2afdfc7a15b5928eff495285e2dc4"
     },
     "handoff": {
       "source": "mattpocock/skills",
