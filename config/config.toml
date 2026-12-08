@@ -45,10 +45,11 @@ rust-analyzer = "latest"
 yq = "latest"
 zizmor = "latest"
 gh = "latest"
-opencode = { version = "latest", allow_builds = ["@opencode/cli"] }
+opencode = "latest"
 cargo-binstall = "latest"
 delta = "latest"
 krew = "latest"
+nono = "latest"
 
 [tools."github:mortenlj/bootdns"]
 version = "latest"

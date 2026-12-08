@@ -9,12 +9,15 @@
  * Deck state lives in decks/<name>/deck.json; every mutating command re-renders
  * decks/<name>/index.html so the preview is always current.
  *
- * Run `node tools/slides.mjs help` for the full command reference.
+ * Run `node scripts/slides.mjs help` for the full command reference.
  */
 
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from 'node:fs';
 import { dirname, join, resolve, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { importMedia, validateMedia, renderMedia, mediaHref } from './media.mjs';
+import { COMPOSITIONS, MOTIONS, TRANSITIONS, validatePresentation, compose, PRESENTATION_CSS, PLAYER_JS, PLAYER_HTML } from './presentation.mjs';
+import { DEMO_SCREEN, showcaseDeck } from './showcase.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const ASSETS = join(ROOT, 'assets');
@@ -73,20 +76,56 @@ function deckFile(name) { return join(deckDir(name), 'deck.json'); }
 
 function loadDeck(name) {
   if (!name) fail('missing deck name');
+  if (!/^[a-z0-9-]+$/.test(name)) fail('invalid deck name');
   if (!existsSync(deckFile(name))) {
     const available = existsSync(DECKS)
       ? readdirSync(DECKS).filter((d) => existsSync(deckFile(d)))
       : [];
     fail(`no deck named "${name}". Available: ${available.join(', ') || '(none — use create-deck)'}`);
   }
-  return JSON.parse(readFileSync(deckFile(name), 'utf8'));
+  const deck = JSON.parse(readFileSync(deckFile(name), 'utf8'));
+  if (deck.name !== name) fail('Deck name must match its containing folder.');
+  return deck;
 }
 
 function saveDeck(deck) {
+  validateDeck(deck);
   mkdirSync(deckDir(deck.name), { recursive: true });
   writeFileSync(deckFile(deck.name), JSON.stringify(deck, null, 2));
   const out = render(deck);
   console.log(`deck "${deck.name}": ${deck.slides.length} slide(s) — rendered ${out}`);
+}
+
+function validateDeck(deck) {
+  if (!/^[a-z0-9-]+$/.test(deck.name) || !Array.isArray(deck.slides)) fail('A deck requires a kebab-case name and a slides array.');
+  if (!deck.theme) fail('A deck requires a theme.');
+  checkBackground(deck.theme.background);
+  checkAccent(deck.theme.accent || 'yellow');
+  if (deck.lang !== undefined && (typeof deck.lang !== 'string' || !/^[a-zA-Z0-9-]+$/.test(deck.lang))) fail('lang must be a language tag such as en or nb-NO.');
+  let animatedCount = 0;
+  for (const slide of deck.slides) {
+    checkLayout(slide.layout);
+    if (slide.background) checkBackground(slide.background);
+    if (slide.accent) checkAccent(slide.accent);
+    if (slide.illustration) checkIllustration(slide.illustration);
+    if ([slide.media, slide.illustration, slide.animatedLogo].filter(Boolean).length > 1) fail('Choose one media, illustration, or animated logo per slide.');
+    if (slide.media && !Object.hasOwn(deck.assets || {}, slide.media)) fail(`Unknown deck media: ${slide.media}`);
+    if (slide.logo && !['auto', 'blue', 'yellow', 'none'].includes(slide.logo)) fail('Invalid logo variant.');
+    const dark = DARK_BGS.includes(slide.background || deck.theme.background);
+    if ((slide.logo === 'blue' && dark) || (slide.logo === 'yellow' && !dark)) fail('Logo colour must contrast with the slide background. Use auto.');
+    if (slide.animatedLogo) {
+      animatedCount++;
+      if (slide.animatedLogo !== true) checkAnimatedLogo(slide.animatedLogo);
+      if (String(slide.animatedLogo).startsWith('outro-') && slide.layout !== 'closing') fail('Brand outro animation is closing-slide only.');
+    }
+    for (const field of SLIDE_FIELDS) if (slide[field] !== undefined && typeof slide[field] !== 'string') fail(`${field} must be a string.`);
+    for (const field of ['bullets', 'left-bullets', 'right-bullets']) {
+      if (slide[field] !== undefined && (!Array.isArray(slide[field]) || slide[field].some((v) => typeof v !== 'string'))) fail(`${field} must be an array of strings.`);
+    }
+  }
+  if (animatedCount > 1) fail('Use at most one animated logo per deck.');
+  validateMedia(deck, deckDir(deck.name));
+  validatePresentation(deck);
 }
 
 function checkBackground(bg) {
@@ -162,6 +201,30 @@ function applyFields(slide, opts) {
     slide.illustration = opts.illustration === '' || opts.illustration === 'none'
       ? undefined : checkIllustration(opts.illustration);
   }
+  if ('media' in opts) slide.media = opts.media === '' || opts.media === 'none' ? undefined : opts.media;
+  if (['composition', 'motion', 'transition', 'build'].some((key) => key in opts)) {
+    slide.html ||= {};
+    for (const [key, values] of [['composition', COMPOSITIONS], ['motion', MOTIONS], ['transition', TRANSITIONS]]) {
+      if (key in opts) {
+        if (!values.includes(opts[key])) fail(`--${key} must be ${values.join('|')}`);
+        slide.html[key] = opts[key];
+      }
+    }
+    if ('build' in opts) {
+      if (![true, 'true', 'false'].includes(opts.build)) fail('--build must be true or false.');
+      slide.html.build = opts.build !== 'false';
+    }
+  }
+  for (const field of ['items', 'series']) {
+    if (field in opts) slide[field] = String(opts[field]).split(';;').map((entry) => {
+      const separator = entry.indexOf('::');
+      if (separator < 0) fail(`--${field} entries must use label::value, separated by ;;`);
+      const label = entry.slice(0, separator).trim(), value = entry.slice(separator + 2).trim();
+      if (field === 'items') return { title: label, body: value };
+      if (!value) fail('Series values cannot be empty.');
+      return { label, value: Number(value) };
+    });
+  }
   if ('background' in opts) slide.background = checkBackground(opts.background);
   if ('accent' in opts) slide.accent = checkAccent(opts.accent);
   if ('logo' in opts) {
@@ -225,7 +288,8 @@ function animatedLogoVideo(variant, embed, cls = 'anim-logo') {
   // The kundeutbytte symbol is an ambient loop; the outro stings are a one-off
   // sign-off and hold on their final frame instead of restarting mid-slide.
   const loop = key === 'animated' ? ' loop' : '';
-  return `<video class="${cls}" src="${href}" autoplay muted${loop} playsinline></video>`;
+  const poster = assetHref(REG.logos.yellow.png, embed);
+  return `<video class="${cls}" src="${href}" poster="${poster}" data-autoplay muted${loop} playsinline preload="none" aria-label="Gjensidige brand animation"></video><img class="video-poster" src="${poster}" alt="Gjensidige">`;
 }
 
 function bulletList(items, cls = 'bullets') {
@@ -252,6 +316,7 @@ function renderSlide(deck, slide, i, sectionNo, embed) {
   const isOutro = slide.animatedLogo === 'outro-short' || slide.animatedLogo === 'outro-long';
   const media = slide.animatedLogo
     ? animatedLogoVideo(slide.animatedLogo, embed)
+    : slide.media ? renderMedia(deck, deckDir(deck.name), slide.media, embed, esc, slide.html?.composition === 'editorial')
     : (slide.illustration ? illuImg(slide.illustration, embed) : '');
   let inner = '';
 
@@ -353,13 +418,14 @@ function renderSlide(deck, slide, i, sectionNo, embed) {
       break;
   }
 
+  inner = compose(slide, media, rich, bodyHtml, bulletList) ?? inner;
   const cornerLogo = t.showLogo && slide.layout !== 'closing' ? logoImg(t, embed) : '';
   const footer = deck.theme.footer !== false && !['title', 'closing'].includes(slide.layout)
     ? `<div class="footer"><span>${esc(deck.footerText || deck.title || deck.name)}</span><span>${i + 1}</span></div>`
     : '';
   const notes = slide.notes ? `<aside class="notes" hidden>${esc(slide.notes)}</aside>` : '';
 
-  return `<section class="slide layout-${slide.layout}" style="--bg:${t.bgHex};--ink:${t.ink};--muted:${t.muted};--accent:${t.accent}">
+  return `<section class="slide layout-${slide.layout}" aria-label="${esc(slide.title || slide.quote || slide.stat || `Slide ${i + 1}`)}" data-motion="${slide.html?.motion || deck.html?.motion || 'none'}" data-transition="${slide.html?.transition || deck.html?.transition || 'cut'}" data-media-key="${esc(slide.media ? `media-${slide.media}` : slide.illustration ? `illustration-${slide.illustration}` : '')}" data-build="${slide.html?.build === true}" style="--bg:${t.bgHex};--ink:${t.ink};--muted:${t.muted};--accent:${t.accent};--item-count:${slide.items?.length || 1}">
     ${cornerLogo}${inner}${footer}${notes}
   </section>`;
 }
@@ -462,21 +528,8 @@ h1,h2,.stat,blockquote,.section-no{font-family:'Gjensidige Display',serif;font-w
 }
 `;
 
-const NAV_JS = `
-const slides=[...document.querySelectorAll('.slide')];let cur=0;
-function show(n){cur=Math.max(0,Math.min(slides.length-1,n));slides.forEach((s,i)=>s.classList.toggle('active',i===cur));
-document.getElementById('counter').textContent=(cur+1)+' / '+slides.length;history.replaceState(null,'','#'+(cur+1));}
-function fit(){const d=document.getElementById('deck');const s=Math.min(innerWidth/1280,innerHeight/720);
-d.style.transform='translate(-50%,-50%) scale('+s+')';}
-addEventListener('resize',fit);
-addEventListener('keydown',e=>{if(['ArrowRight','ArrowDown','PageDown',' '].includes(e.key))show(cur+1);
-else if(['ArrowLeft','ArrowUp','PageUp','Backspace'].includes(e.key))show(cur-1);
-else if(e.key==='Home')show(0);else if(e.key==='End')show(slides.length-1);});
-addEventListener('click',e=>{if(e.clientX>innerWidth*0.66)show(cur+1);else if(e.clientX<innerWidth*0.33)show(cur-1);});
-fit();show((parseInt(location.hash.slice(1))||1)-1);
-`;
-
 function render(deck, embed = deck.embed) {
+  validateDeck(deck);
   REL_ASSETS = relative(deckDir(deck.name), ASSETS).replace(/\\/g, '/');
   let sectionNo = 0;
   const slidesHtml = deck.slides.map((s, i) => {
@@ -493,26 +546,70 @@ function render(deck, embed = deck.embed) {
 <style>
 ${fontCss(embed)}
 ${BASE_CSS}
+${PRESENTATION_CSS}
 </style>
 </head>
 <body>
 <div class="deck" id="deck">
 ${slidesHtml}
 </div>
-<div class="hud"><span id="counter"></span></div>
-<script>${NAV_JS}</script>
+${deck.slides.length ? PLAYER_HTML : ''}
+<noscript><style>.slide{display:flex;position:relative;width:1280px;height:720px}.deck{position:static;height:auto;transform:none!important}body{overflow:auto}.player,.deck-progress{display:none}</style></noscript>
+<script>${deck.slides.length ? PLAYER_JS : ''}</script>
 </body>
 </html>`;
 
   mkdirSync(deckDir(deck.name), { recursive: true });
   const out = join(deckDir(deck.name), 'index.html');
   writeFileSync(out, html);
+  if (Buffer.byteLength(html) > 15 * 1024 * 1024) console.warn(`warning: HTML is ${(Buffer.byteLength(html) / 1024 / 1024).toFixed(1)} MiB. Prefer a local media folder for large video decks.`);
   return out;
 }
 
 // ---------------------------------------------------------------- commands
 
 const commands = {
+  showcase({ pos, opts }) {
+    const name = pos[0] || 'creative-showcase';
+    if (!/^[a-z0-9-]+$/.test(name)) fail('invalid deck name');
+    if (existsSync(deckDir(name))) fail(`Refusing to overwrite existing folder: ${deckDir(name)}`);
+    const deck = showcaseDeck(name);
+    mkdirSync(join(deckDir(name), 'media'), { recursive: true });
+    writeFileSync(join(deckDir(name), 'media', 'demo-interface.svg'), DEMO_SCREEN);
+    deck.assets = { 'demo-interface': {
+      file: 'media/demo-interface.svg', kind: 'image', alt: 'Synthetic claims interface with a document overview and evidence review panel',
+      source: 'Original vector diagram bundled with the slide tool', rights: 'Original demonstration artwork; may be reused with this skill',
+      credit: 'Synthetic interface · illustrative only', cropAllowed: false, focal: [50, 50], themes: ['product', 'interface', 'claims'],
+    } };
+    deck.embed = 'embed' in opts && opts.embed !== 'false';
+    saveDeck(deck);
+  },
+  'import-media'({ pos, opts }) {
+    const deck = loadDeck(pos[0]);
+    validateDeck(deck);
+    importMedia(deck, deckDir(deck.name), opts);
+    saveDeck(deck);
+  },
+
+  gallery({ opts }) {
+    const deck = opts.deck ? loadDeck(opts.deck) : null;
+    if (deck) validateDeck(deck);
+    const query = String(opts.search || '').toLowerCase();
+    const entries = Object.entries(REG.illustrations).filter(([id]) => !id.startsWith('$')).map(([id, asset]) => ({
+      id, title: asset.title, kind: 'illustration', themes: asset.themes,
+      source: 'Bundled brand library', rights: 'Follow assets/ASSETS.md', image: assetHref(asset.file, true),
+    }));
+    if (deck) for (const [id, asset] of Object.entries(deck.assets || {})) entries.push({
+      ...asset, id, title: asset.alt, image: mediaHref(deckDir(deck.name), asset.poster || asset.file, true),
+    });
+    const filtered = entries.filter(({ image, ...entry }) => (!opts.type || entry.kind === opts.type) && JSON.stringify(entry).toLowerCase().includes(query));
+    const outDir = deck ? deckDir(deck.name) : DECKS;
+    mkdirSync(outDir, { recursive: true });
+    const out = join(outDir, 'gallery.html');
+    writeFileSync(out, `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Slide asset gallery</title><style>body{background:#090c33;color:white;font:16px system-ui;margin:32px}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:24px}article{border:1px solid #ffffff44;padding:18px;border-radius:12px}img{width:100%;height:180px;object-fit:contain;background:#ffffff0a}p{line-height:1.5;overflow-wrap:anywhere}small{color:#f4ffaf}</style><h1>Choose the picture, not just the filename.</h1><p>${filtered.length} assets${query ? ` matching “${esc(query)}”` : ''}. Local media rights are supplied by the importer, not verified by this tool.</p><main>${filtered.map((entry) => `<article><img src="${entry.image}" alt="${esc(entry.title)}"><h2>${esc(entry.id)}</h2><p>${esc(entry.title)}</p><p>${esc((entry.themes || []).join(', '))}</p><small>${esc(entry.kind)} · ${entry.cropAllowed ? 'Cropping permitted' : 'Preserve full artwork'}</small><p>Source: ${esc(entry.source)}<br>Rights: ${esc(entry.rights)}${entry.credit ? `<br>Credit: ${esc(entry.credit)}` : ''}${entry.expires ? `<br>Expires: ${esc(entry.expires)}` : ''}</p></article>`).join('')}</main></html>`);
+    console.log(`gallery: ${out}`);
+  },
+
   'create-deck'({ pos, opts }) {
     const name = pos[0] || fail('usage: create-deck <name> [--title ... --subtitle ... --author ... --date ... --background darkBlue --accent yellow]');
     if (existsSync(deckFile(name))) fail(`deck "${name}" already exists (decks/${name}/deck.json)`);
@@ -520,7 +617,7 @@ const commands = {
     const deck = {
       name,
       title: opts.title || name,
-      footerText: opts.footer,
+      footerText: opts['footer-text'] || opts.footer,
       lang: opts.lang,
       theme: {
         background: checkBackground(opts.background || 'darkBlue'),
@@ -529,6 +626,13 @@ const commands = {
       },
       slides: [],
     };
+    for (const [key, values] of [['motion', MOTIONS], ['transition', TRANSITIONS]]) {
+      if (key in opts) {
+        if (!values.includes(opts[key])) fail(`--${key} must be ${values.join('|')}`);
+        deck.html ||= {};
+        deck.html[key] = opts[key];
+      }
+    }
     if (!opts['no-title-slide']) {
       deck.slides.push(applyFields({
         layout: 'title',
@@ -616,6 +720,7 @@ const commands = {
   'render'({ pos, opts }) {
     const deck = loadDeck(pos[0]);
     if ('embed' in opts) deck.embed = opts.embed !== 'false';
+    validateDeck(deck);
     writeFileSync(deckFile(deck.name), JSON.stringify(deck, null, 2));
     const out = render(deck);
     console.log(`rendered ${out}${deck.embed ? ' (self-contained: fonts & media embedded)' : ''}`);
@@ -633,6 +738,13 @@ const commands = {
 
   'list-assets'({ opts }) {
     const type = opts.type;
+    const query = String(opts.search || '').toLowerCase();
+    if (opts.deck) {
+      const deck = loadDeck(opts.deck);
+      for (const [id, asset] of Object.entries(deck.assets || {})) {
+        if ((!type || type === asset.kind) && JSON.stringify({ id, ...asset }).toLowerCase().includes(query)) console.log(`  ${id} [${asset.kind}]: ${asset.alt} — ${(asset.themes || []).join(', ')} (${asset.rights})`);
+      }
+    }
     if (!type || type === 'colors') {
       console.log('# Backgrounds (primary — the ONLY allowed slide backgrounds)');
       for (const [k, v] of Object.entries(PRIMARY)) console.log(`  ${k}: ${v.hex} (${v.name})`);
@@ -646,6 +758,7 @@ const commands = {
       console.log('# Illustrations (slug: themes)');
       for (const [slug, v] of Object.entries(REG.illustrations)) {
         if (slug.startsWith('$')) continue;
+        if (!JSON.stringify({ slug, ...v }).toLowerCase().includes(query)) continue;
         console.log(`  ${slug}: ${v.themes.join(', ')}`);
       }
     }
@@ -668,12 +781,18 @@ const commands = {
 
   create-deck <name> [--title T --subtitle S --author A --date D --eyebrow E]
               [--background ${BG_NAMES.join('|')}] [--accent yellow|green|...]
-              [--no-title-slide] [--footer-text T] [--lang no|en]
+              [--no-title-slide] [--footer-text T] [--lang no|en] [--motion ${MOTIONS.join('|')}]
   add-slide <deck> --layout ${LAYOUTS.join('|')}
               [--title --subtitle --eyebrow --body --bullets "a;;b;;c"]
               [--left-title --left-body --left-bullets] [--right-...]   (two-column)
               [--quote --attribution] [--stat --stat-label]             (quote / stat)
               [--illustration <slug>] [--image-side left|right]         (image)
+              [--media <deck-asset-id>]                                (photo, screenshot, video)
+              [--composition ${COMPOSITIONS.join('|')}]
+              [--motion ${MOTIONS.join('|')}] [--build true|false]
+              [--transition ${TRANSITIONS.join('|')}]                   (also on create-deck)
+              [--items "Title::Description;;Title::Description"]       (cards / process, 2–5)
+              [--series "Label::42;;Other::85"]                        (data, 1–6, non-negative)
               [--animated-logo [kundeutbytte|outro-short|outro-long]]  (video instead of illustration;
                 bare flag = kundeutbytte; outro-* = brand sign-off, closing slide only)
               [--background <primary>] [--accent <name>] [--logo auto|blue|yellow|none]
@@ -684,7 +803,15 @@ const commands = {
   set-theme <deck> [--background ...] [--accent ...] [--title ...] [--footer-text ...] [--footer false]
   set-logo <deck> [--variant auto|blue|yellow|none] [--slide N]
   render <deck> [--embed]        --embed makes a single self-contained HTML file
-  list-assets [--type colors|illustrations|logos|fonts]
+  showcase [name] [--embed]     generate the reference deck (never overwrites)
+  import-media <deck> --id <slug> --file <local-path> --alt <description>
+              --source <origin> --rights <usage-permission> [--credit ... --tags a,b]
+              [--focal 50,50 --allow-crop --expires YYYY-MM-DD] [--poster <image> (required for video)]
+  list-assets [--deck <name>] [--search <text>] [--type colors|illustrations|logos|fonts|image|video]
+  gallery [--deck <name>] [--search <text>] [--type illustration|image|video]
+
+Player: arrows/space advance builds, R replays, M toggles motion, Home/End jump.
+Swipe horizontally on touchscreens. Printing always includes every build.
 
 Text supports **bold**, _italic_; ";;" separates bullets/paragraphs.
 Brand rules are enforced: backgrounds = primary colours only; logo colour auto-matches background.
@@ -694,5 +821,9 @@ Asset docs: assets/ASSETS.md`);
 
 const [, , cmd, ...rest] = process.argv;
 const handler = commands[cmd || 'help'];
-if (!handler) fail(`unknown command "${cmd}". Run: node tools/slides.mjs help`);
-handler(parseArgs(rest));
+if (!handler) fail(`unknown command "${cmd}". Run: node scripts/slides.mjs help`);
+try {
+  handler(parseArgs(rest));
+} catch (error) {
+  fail(error.message);
+}

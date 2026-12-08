@@ -20,6 +20,7 @@ login_shell = "bash"
 "~/code/personal/ansible_roles" = { url = "git@github.com:mortenlj/ansible_roles.git", submodules = true }
 "~/code/personal/ansible" = { url = "git@github.com:mortenlj/ansible.git" }
 "~/code/personal/misc" = { url = "git@github.com:mortenlj/misc.git" }
+"~/code/personal/background-scripts" = { url = "git@github.com:mortenlj/background-scripts.git" }
 "~/dotfiles" = { url = "git@github.com:mortenlj/dotfiles.git" }
 
 [bootstrap.directories."/usr/local/bin"]
@@ -70,6 +71,24 @@ run = """#!/usr/bin/env bash
 bw login
 mkdir -p ~/.ansible/
 bw list items --search "Ansible Vault" | jq -r ".[0].notes" > ~/.ansible/vault-pass
+"""
+
+[tasks."bootstrap:netrc-tools-password"]
+description = "Extract tools password to .netrc"
+hide = true
+interactive = true
+tools = { jq = "latest" }
+skip_if = "cat ~/.netrc | grep 'machine static.ibidem.no'"
+run = """#!/usr/bin/env bash
+bw login
+password=$(bw list items --url https://home.ibidem.no/images | jq -r '.[] | select(.name == "static.ibidem.no/images") | .login.password')
+touch ~/.netrc
+chmod u=rw,g=,o= ~/.netrc
+cat<<EOF >> ~/.netrc
+machine static.ibidem.no
+  login tools
+  password ${password}
+EOF
 """
 
 [tasks."bootstrap:ansible-playbook"]

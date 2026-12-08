@@ -10,7 +10,7 @@ right asset without opening the file first.
 | File | Audience | Purpose |
 |---|---|---|
 | `ASSETS.md` (this file) | Humans + agent | Explains what each asset is for and the rules around it |
-| `registry.json` | The slide tool (`tools/slides.mjs`) | Machine-readable manifest: paths, hex values, slugs, keywords |
+| `registry.json` | The slide tool (`scripts/slides.mjs`) | Machine-readable manifest: paths, hex values, slugs, keywords |
 
 **Adding a new asset (via pull request to `gjensidige/skills` — never edit an
 installed copy). Full step-by-step guide with a worked example: [`../CONTRIBUTING.md`](../CONTRIBUTING.md). The short version:**
@@ -20,6 +20,12 @@ installed copy). Full step-by-step guide with a worked example: [`../CONTRIBUTIN
 3. Document it here: what it is, when to use it, when NOT to use it.
 
 Nothing else needs to change — the slide tool reads `registry.json` at runtime.
+
+For deck-specific photos, screenshots, diagrams, symbols, and video, use
+`import-media` rather than editing this shared library. See `../references/MEDIA.md`
+for approved sourcing, rights/credits, crop permissions, focal points, and posters.
+Run `gallery --deck <name>` for a contact sheet of this library and imported media.
+The tool does not include or claim access to the private Brand Center photo archive.
 
 ---
 
