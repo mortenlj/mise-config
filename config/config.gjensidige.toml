@@ -10,3 +10,5 @@ minimum_release_age = "1s"
 azure-cli = { version = "latest", python = "3.14" }
 "github:Azure/azure-api-mcp" = "latest"
 azure-kubelogin = "latest"
+terraform = "latest"
+tflint = "latest"
