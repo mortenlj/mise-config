@@ -23,3 +23,4 @@
 "~/code/gjensidige/atlantis-poc" = {url = "https://github.com/gjensidige/atlantis-poc.git", submodules = true}
 "~/code/gjensidige/gap-workflow-dispatch-action" = {url = "https://github.com/gjensidige/gap-workflow-dispatch-action.git", submodules = true}
 "~/code/gjensidige/platform-reusable-workflows" = {url = "https://github.com/gjensidige/platform-reusable-workflows.git", submodules = true}
+"~/code/gjensidige/platform-githubbot" = {url = "https://github.com/gjensidige/platform-githubbot.git", submodules = true}
