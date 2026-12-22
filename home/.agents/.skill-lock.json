@@ -22,14 +22,14 @@
       "updatedAt": "2026-11-12T12:12:36.945Z"
     },
     "find-skills": {
-      "commit": "589a5553fa12fdb489a2b551c3a289f4db7ad4c4",
+      "commit": "fbf1a44bbc4ba991ba6efdba08580f82dbbb8c75",
       "installedAt": "2026-11-12T11:53:22.733Z",
-      "skillFolderHash": "58cfe75d8ea41708ad2d4b8e8985e1c6358b3c68",
+      "skillFolderHash": "0608b9862f6392aae590a5c5fc936dd76c7206ad",
       "skillPath": "skills/find-skills/SKILL.md",
       "source": "vercel-labs/skills",
       "sourceType": "github",
       "sourceUrl": "https://github.com/vercel-labs/skills.git",
-      "updatedAt": "2026-12-15T13:18:34.177Z"
+      "updatedAt": "2026-12-21T07:56:50.328Z"
     },
     "gap-app-grafana-debugging": {
       "installedAt": "2026-11-12T12:15:27.351Z",
@@ -147,7 +147,7 @@
       "source": "mattpocock/skills",
       "sourceType": "github",
       "sourceUrl": "https://github.com/mattpocock/skills.git",
-      "updatedAt": "2026-12-19T22:08:38.688Z"
+      "updatedAt": "2026-12-20T16:39:29.824Z"
     },
     "to-spec": {
       "installedAt": "2026-11-12T12:11:07.337Z",
@@ -168,7 +168,7 @@
       "source": "mattpocock/skills",
       "sourceType": "github",
       "sourceUrl": "https://github.com/mattpocock/skills.git",
-      "updatedAt": "2026-12-19T22:08:38.712Z"
+      "updatedAt": "2026-12-20T16:39:30.330Z"
     }
   },
   "version": 3
