@@ -70,6 +70,8 @@
     "home/.agents/skills": 509,
     "home/.agents/skills/aks-debug-tooling": 509,
     "home/.agents/skills/azure-subscription-routing": 509,
+    "home/.agents/skills/find-skills": 509,
+    "home/.agents/skills/find-skills/SKILL.md": 436,
     "home/.agents/skills/gap-app-grafana-debugging": 509,
     "home/.agents/skills/gap-app-grafana-debugging/references": 509,
     "home/.agents/skills/git": 509,

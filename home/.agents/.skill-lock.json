@@ -22,14 +22,14 @@
       "updatedAt": "2026-11-12T12:12:36.945Z"
     },
     "find-skills": {
-      "commit": "fbf1a44bbc4ba991ba6efdba08580f82dbbb8c75",
+      "commit": "ca9319489221d3317be493977c3e54faa5cff82c",
       "installedAt": "2026-11-12T11:53:22.733Z",
-      "skillFolderHash": "0608b9862f6392aae590a5c5fc936dd76c7206ad",
+      "skillFolderHash": "6cb366873ddff7901347c9518a34e9c0a828eaa0",
       "skillPath": "skills/find-skills/SKILL.md",
       "source": "vercel-labs/skills",
       "sourceType": "github",
       "sourceUrl": "https://github.com/vercel-labs/skills.git",
-      "updatedAt": "2026-12-21T07:56:50.328Z"
+      "updatedAt": "2026-12-22T07:12:16.848Z"
     },
     "gap-app-grafana-debugging": {
       "installedAt": "2026-11-12T12:15:27.351Z",
